@@ -1,98 +1,75 @@
-# hamaf
+# viquf
 
-Lint-style store only checks for archives, implemented in Python with zero dependencies.
+Barcode check digit validator: viquf verifies product and book identifiers in a list and pinpoints likely typing errors.
 
-Store only checks for archives (python, single file, no dependencies)
+## Bad codes are expensive
 
+A single mistyped digit in a product catalogue means a scan that fails at the till or an order for the wrong item. The last digit exists to catch this, yet spreadsheets import these numbers without looking.
 
-## Links
-
-- [Releases](https://github.com/tahuq/hamaf/releases) and [wiki](https://github.com/tahuq/hamaf/wiki)
-
-## Setup
+## Usage
 
 ```sh
-pip install git+https://github.com/tahuq/hamaf
+viquf 4006381333931
+viquf --column sku catalogue.csv
+viquf --complete 978030640615
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+The `--complete` form computes the missing final digit.
 
-## Quick start
+## Supported schemes
 
-```sh
-python -m hamaf sample.zip
-```
+| Scheme | Length | Weights |
+|---|---|---|
+| EAN-13 | 13 | alternating 1 and 3 |
+| UPC-A | 12 | alternating 3 and 1 |
+| EAN-8 | 8 | alternating 3 and 1 |
+| ISBN-10 | 10 | 10 down to 1, modulo 11 |
+| GTIN-14 | 14 | alternating 3 and 1 |
 
-From code:
+## Error hints
 
-```python
-from main import run
+When a check fails, viquf tries single digit substitutions and adjacent swaps and lists the candidates that would pass. There are always several, so none is applied automatically. If a second file of known codes is supplied with `--catalogue`, candidates present in it are listed first, which usually identifies the intended one.
 
-code = run(["--stop", "sample.zip"])
-raise SystemExit(code)
-```
+## Spreadsheet damage
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Spreadsheets drop leading zeros and turn long numbers into scientific notation. Both are detected. A twelve digit value that validates after restoring a zero is reported as such, while a value in exponent form is unrecoverable and labelled that way.
 
-## Command-line options
+## What passing means
 
-| Option | Effect |
-|---|---|
-| `--stop` | halt after the first failing check |
-| `--no-output` | only the exit status matters |
-| `--json` | emit a JSON array of findings |
+A valid checksum says the number is well formed, not that it is assigned to any product. Some transpositions also pass, specifically swaps of neighbouring digits that differ by five. The documentation says this so that nobody treats the check as proof.
 
-## The problem
+## Prefixes
 
-Edge cases drive this project. Example one: ZIP file names have no fixed encoding unless the UTF-8 flag is set. Example two: tar stores Unix permissions and owners that zip usually does not.
+The leading digits indicate the numbering organisation and not the country of manufacture. Internal-use ranges are warned about when they show up in vendor data.
 
-## Checks
+## Reporting and results
 
-- Timestamps in zip have two-second resolution and no time zone.
-- The central directory at the end of a zip is the authoritative index.
-- A small archive can expand to a huge size (decompression bombs).
+A table records line, code, detected type and outcome. Zero is all good, one is at least one bad code, two is a missing field.
 
-## Common questions
+## Converting
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+Older ISBNs can be upgraded with the standard prefix; downgrading is possible solely for 978 numbers.
 
-**Same input, same output?**
-Yes, byte for byte.
+## Installing
 
+One offline file with nothing to set up.
 
-## Reporting issues
+## Patterns across failures
 
-Open an issue with the smallest entry that shows the problem.
+On big inputs a breakdown reveals the dominant fault. A cluster of identical problems implicates a pipeline rather than people, such as one vendor feed truncating every value.
 
-## Reference
+## Scanned labels
 
-ZIP file names have no fixed encoding unless the UTF-8 flag is set. Tar stores Unix permissions and owners that zip usually does not. Timestamps in zip have two-second resolution and no time zone. The central directory at the end of a zip is the authoritative index. A small archive can expand to a huge size (decompression bombs). Entries with ../ in the name can write outside the target directory (zip slip).
+Images are not decoded. Capture the digits with a scanner and supply them as input.
 
-## Example run
+## Separators
 
-```
-[OK] hamaf entry=1 ZIP file names have no fixed encoding unless the UTF-8 flag 
-[OK] hamaf entry=2 tar stores Unix permissions and owners that zip usually does
-[FIXABLE] hamaf entry=3 timestamps in zip have two-second resolution and no time zon
-[WARN] hamaf entry=4 the central directory at the end of a zip is the authoritati
-[WARN] hamaf entry=5 a small archive can expand to a huge size (decompression bom
-[WARN] hamaf entry=6 entries with ../ in the name can write outside the target di
-[WARN] hamaf entry=7 ZIP file names have no fixed encoding unless the UTF-8 flag 
-```
+Formatting separators are stripped for the arithmetic while the report shows what you typed. Anything else is an error, located precisely. The letter X is legal solely as the last character of an old ISBN.
 
-## How it is tested
+## Duplicates
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Valid but duplicated values are flagged, since one code on two items confuses sales systems.
 
-## Principles
+## Speed
 
-Results on stdout, errors on stderr. Stable ordering of results. Unclear input is flagged rather than interpreted.
-
-## Releases
-
-- 0.1.0 published as a GitHub release.
-
-## Scope
-
-hamaf only handles store only for archives. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
+Large files process quickly; only the seen codes are held.
